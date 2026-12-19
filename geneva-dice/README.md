@@ -19,6 +19,8 @@ Designed for the **Bambu Lab A1 mini** (180 × 180 × 180 mm). The largest part 
 
 ## Print
 
+**First, a 10-minute fit test (optional):** [fit-test.3mf](print/fit-test.3mf) is a peg with the toy's Ø6 post and 8 mm hex key, and a gauge with the toy's hole sizes. The post should turn freely in **6.50** (driver and Geneva bores) and press firmly into **6.25** (lid holes); the hex key should press into **8.25** (dial). If your printer prints tighter or looser, see [Fits and clearances](#fits-and-clearances).
+
 | Part | File | Size (mm) | Orientation | Notes |
 |---|---|---|---|---|
 | Base | [base.stl](print/stl/base.stl) | 95 × 71 × 20.4 | floor down | tray with both axle posts |
