@@ -14,14 +14,14 @@ const P: [string, string, string?][] = [
   ["lock_cut_r", "C*13/36"],
   ["A", "C*sin(180 deg/n)"],
   ["lock_r", "lock_cut_r - cl"],
-  ["relief", "0.7 mm"],
+  ["relief", "0.5 mm"],
   ["Gx", "C/2"], ["Dx", "-C/2"],
   ["zf", "2.4 mm"], ["gap", "0.5 mm"],
   ["z_fly", "zf + 0.8 mm"], ["fly_t", "6 mm"],
   ["z_gen", "z_fly + fly_t + gap"], ["gen_t", "5 mm"],
   ["z_dial", "z_gen + gen_t + 1 mm"], ["dial_t", "2.2 mm"],
   ["z_lid", "z_dial + dial_t + gap"], ["lid_t", "2 mm"],
-  ["post_d", "6 mm"], ["bore_d", "post_d + 0.5 mm"], ["key_af", "8 mm"],
+  ["post_d", "6 mm"], ["bore_d", "post_d + 0.5 mm"], ["key_af", "9 mm"],
   ["fly_r", "C - 6 mm"], ["knurl_n", "40", ""],
   ["dial_r", "R_out - 2.3 mm"], ["pip_r0", "18.5 mm"],
   ["box_x0", "Dx - 24 mm"], ["box_x1", "Gx + R_out + 3.7 mm"], ["box_hw", "R_out + 4.2 mm"],
@@ -58,7 +58,11 @@ check(sketch.solve({}).dof === 0, "KeySketch dof 0");
 sketch.finish({});
 solid.extrude({ sketch: "KeySketch", distance: "dial_t", operation: "join", targets: ["Geneva"], name: "GenevaKey" });
 solid.cylinder({ diameter: "bore_d", height: 30, base: ["Gx", 0, "z_gen - 1 mm"], operation: "cut", targets: ["Geneva"], name: "GenevaBore" });
-expect({ bodies: 1, volume_mm3: 8941.494, tol: 1e-4 });
+// Lightening holes under the locking arcs: less wheel inertia, so a flick carries over more faces
+solid.cylinder({ diameter: 8, height: "gen_t + 2 mm", base: ["Gx + 13 mm", 0, "z_gen - 1 mm"], operation: "cut", targets: ["Geneva"], name: "Lightening" });
+solid.pattern.circular({ features: ["Lightening"], axis: { origin: ["Gx", 0, 0], dir: [0, 0, 1] }, count: "n", name: "LighteningPattern" });
+// disc + hub + 9 AF key - bore (8941.494 with the 8 AF key) - six 8 mm holes
+expect({ bodies: 1, volume_mm3: 8941.494 + Math.sqrt(3) / 2 * (81 - 64) * 2.2 - 6 * Math.PI * 16 * 5, tol: 1e-4 });
 
 // ---------------------------------------------------------------- Driver: thumb wheel + locking disc + pin
 solid.cylinder({ radius: "fly_r", height: "fly_t", base: ["Dx", 0, "z_fly"], operation: "new", body_name: "Driver", name: "Flywheel" });
@@ -79,18 +83,25 @@ check(sketch.solve({}).dof === 0, "KnurlSketch dof 0");
 sketch.finish({});
 solid.extrude({ sketch: "KnurlSketch", distance: "fly_t", operation: "cut", targets: ["Driver"], name: "Knurl" });
 solid.pattern.circular({ features: ["Knurl"], axis: { origin: ["Dx", 0, 0], dir: [0, 0, 1] }, count: "knurl_n", name: "KnurlPattern" });
-expect({ bodies: 2, volume_mm3: 8941.494 + 18586.640, tol: 1e-4 });
+expect({ bodies: 2, volume_mm3: 7465.918 + 18614.059, tol: 1e-4 });
 
 // ---------------------------------------------------------------- Dial with detent notches and dice pips
 solid.cylinder({ radius: "dial_r", height: "dial_t", base: ["Gx", 0, "z_dial"], operation: "new", body_name: "Dial", name: "DialDisc" });
 sketch.create({ plane: "XY", offset: "z_dial", name: "DialHexSketch" });
-sketch.polygon.circumscribed({ center: ["Gx", "0 mm"], diameter: "key_af + 0.25 mm", sides: 6, angle: 0 });
+sketch.polygon.circumscribed({ center: ["Gx", "0 mm"], diameter: "key_af + 0.35 mm", sides: 6, angle: 0 });
 sketch.constraint.vertical({ line: "l1" });
 check(sketch.solve({}).dof === 0, "DialHexSketch dof 0");
 sketch.finish({});
 solid.extrude({ sketch: "DialHexSketch", distance: "dial_t", operation: "cut", targets: ["Dial"], name: "DialHex" });
+{
+  // Bed-side lead-in against elephant's foot
+  const e: number[][] = [];
+  for (let k = 0; k < 6; k++) e.push([18 + 4.675 * Math.cos(k * Math.PI / 3), 4.675 * Math.sin(k * Math.PI / 3), 15.7]);
+  const c = solid.chamfer({ edges: e, distance: 0.3, body: "Dial", name: "DialHexLeadIn" });
+  check(!c.warning, "hex lead-in picks on their edges");
+}
 sketch.create({ plane: "XY", offset: "z_dial", name: "NotchSketch" });
-sketch.circle.center({ center: ["Gx + (dial_r + 0.8 mm)*cos(30 deg)", "(dial_r + 0.8 mm)*sin(30 deg)"], radius: 2 });
+sketch.circle.center({ center: ["Gx + (dial_r + 1.3 mm)*cos(30 deg)", "(dial_r + 1.3 mm)*sin(30 deg)"], radius: 2 });
 sketch.dimension({ entities: ["c1"], type: "radius", value: "2 mm" });
 check(sketch.solve({}).dof === 0, "NotchSketch dof 0");
 sketch.finish({});
@@ -98,7 +109,7 @@ solid.extrude({ sketch: "NotchSketch", distance: "dial_t", operation: "cut", tar
 solid.pattern.circular({ features: ["Notch"], axis: { origin: ["Gx", 0, 0], dir: [0, 0, 1] }, count: "n", name: "NotchPattern" });
 {
   const Gx = 18, R = 29.0, zm = 15.7 + 1.1;
-  const phi = Math.acos((R * R + 29.8 * 29.8 - 4) / (2 * R * 29.8)) * 180 / Math.PI;
+  const phi = Math.acos((R * R + 30.3 * 30.3 - 4) / (2 * R * 30.3)) * 180 / Math.PI;
   const lips: number[][] = [];
   for (let k = 0; k < 6; k++) for (const sg of [-1, 1]) {
     const a = (30 + 60 * k + sg * phi) * Math.PI / 180;
@@ -132,7 +143,7 @@ solid.pattern.circular({ features: ["Notch"], axis: { origin: ["Gx", 0, 0], dir:
 }
 solid.extrude({ sketch: "PipSketch", distance: 0.8, direction: "negative", operation: "cut", targets: ["Dial"], name: "PipRecess" });
 solid.extrude({ sketch: "PipSketch", distance: 0.8, direction: "negative", operation: "new", touching: "one_body", body_name: "Pips", name: "PipInlay" });
-expect({ bodies: 4, volume_mm3: 8941.494 + 18586.640 + 5505.090 + 21 * Math.PI * 1.6 * 1.6 * 0.8, tol: 1e-4 });
+expect({ bodies: 4, volume_mm3: 7465.918 + 18614.059 + 5489.235 + 21 * Math.PI * 1.6 * 1.6 * 0.8, tol: 1e-4 });
 
 // ---------------------------------------------------------------- Base (tray with posts and thumb opening)
 sketch.create({ plane: "XY", name: "BaseSketch" });
@@ -161,16 +172,23 @@ solid.cylinder({ diameter: "post_d + 0.25 mm", height: 10, base: ["Dx", 0, "z_di
 solid.cylinder({ diameter: "post_d + 0.25 mm", height: 10, base: ["Gx", 0, "z_lid - 1 mm"], operation: "cut", targets: ["Lid"], name: "LidGenevaHole" });
 solid.cylinder({ diameter: 18, height: 10, base: ["Gx + pip_r0", 0, "z_lid - 1 mm"], operation: "cut", targets: ["Lid"], name: "Window" });
 solid.chamfer({ edges: [[18 + 18.5 + 9, 0, 20.4]], distance: 1.0, body: "Lid", name: "WindowChamfer" });
-// In-plane cantilever cut free in the lid; the peg on its tip rides the dial's notches
-solid.box({ length: 27.5, width: 4.4, height: 10, corner: [14.5, 27.4, "z_lid - 1 mm"], operation: "cut", targets: ["Lid"], name: "SpringSlot" });
-solid.box({ length: 27.5, width: 1.6, height: "lid_t", corner: [15.5, 28.2, "z_lid"], operation: "join", targets: ["Lid"], name: "SpringBeam" });
-solid.cylinder({ diameter: 3, height: "z_lid - z_dial - 0.2 mm", base: ["Gx", 29.0, "z_dial + 0.2 mm"], operation: "join", targets: ["Lid"], name: "DetentPeg" });
-solid.chamfer({ edges: [[18, 27.5, 15.9]], distance: 0.6, body: "Lid", name: "PegChamfer" });
+// Crush ribs: the lid presses onto the posts even when the printed holes come out a little large
+for (const [hx, z0] of [["Dx", "z_dial"], ["Gx", "z_lid"]]) {
+  const rib = solid.cylinder({ diameter: 1, height: `z_lid + lid_t - ${z0}`, base: [hx, "post_d/2 + 0.375 mm", z0], operation: "join", targets: ["Lid"], name: `Rib${hx}` });
+  solid.pattern.circular({ features: [`Rib${hx}`], axis: { origin: [hx, 0, 0], dir: [0, 0, 1] }, count: 3, name: `Rib${hx}Pattern` });
+}
+// In-plane cantilever cut free in the lid; the peg on its tip rides the dial's notches.
+// Free peg centre 29.3: 0.3 mm preload in a notch, 1.0 mm deflection on the rim; the peg stays 1 mm inside the slot.
+solid.box({ length: 27.5, width: 5.4, height: 10, corner: [14.5, 27.0, "z_lid - 1 mm"], operation: "cut", targets: ["Lid"], name: "SpringSlot" });
+solid.box({ length: 27.5, width: 1.6, height: "lid_t", corner: [15.5, 28.5, "z_lid"], operation: "join", targets: ["Lid"], name: "SpringBeam" });
+solid.fillet({ edges: [[42, 28.5, 19.4], [42, 30.1, 19.4]], radius: 1, body: "Lid", name: "SpringRoot" });
+solid.cylinder({ diameter: 2.6, height: "z_lid - z_dial - 0.2 mm", base: ["Gx", 29.3, "z_dial + 0.2 mm"], operation: "join", targets: ["Lid"], name: "DetentPeg" });
+solid.chamfer({ edges: [[18, 28.0, 15.9]], distance: 0.6, body: "Lid", name: "PegChamfer" });
 sketch.create({ plane: "XY", offset: "z_lid + lid_t", name: "LidTextSketch" });
 sketch.text({ text: "GENEVA DICE", at: [-12, -26.5], height: 4, align: "center", vertical_align: "middle" });
 sketch.finish({});
 solid.extrude({ sketch: "LidTextSketch", distance: 0.5, direction: "negative", operation: "cut", targets: ["Lid"], name: "LidText" });
-expect({ bodies: 6, volume_mm3: 8941.494 + 18586.640 + 5505.090 + 135.114 + 27277.795 + 12544.245, tol: 1e-4 });
+expect({ bodies: 6, volume_mm3: 7465.918 + 18614.059 + 5489.235 + 135.114 + 27277.795 + 12488.853, tol: 1e-4 });
 
 // ---------------------------------------------------------------- looks and print faces
 const mat = { metallic: 0, roughness: 0.5, dielectric_ior: 1.5 };
@@ -182,7 +200,7 @@ appearance.assign({ bodies: ["Dial"], color: "#f7f5ef", opacity: 1, pbr: mat });
 appearance.assign({ bodies: ["Pips"], color: "#1b1b1f", opacity: 1, pbr: mat });
 body.print_face({ body: "Base", point: [5, 0, 0] });
 body.print_face({ body: "Driver", point: [-3, 0, 3.2] });
-body.print_face({ body: "Geneva", point: [28, 0, 9.7] });
+body.print_face({ body: "Geneva", point: [18, 7.5, 9.7] });
 body.print_face({ body: "Dial", point: [33, 0, 15.7] });
 body.print_face({ body: "Lid", point: [-30, 10, 20.4] });
 

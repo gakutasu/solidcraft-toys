@@ -17,7 +17,7 @@ C = 36.0
 PIN_D = 5.0
 CL = 0.25          # radial running clearance at slots and locking arcs
 LOCK_CUT_R = C * 13 / 36   # Geneva locking-arc radius; smaller than the corner-to-corner arc so the horns stay 2.3 mm wide
-RELIEF_R = 32.0            # radius of the driver's relief cut, centred C from the driver towards the pin
+RELIEF_R = 31.8            # radius of the driver's relief cut, centred C from the driver towards the pin
 RES = 128
 
 A = C * math.sin(math.pi / N)        # crank radius (driver centre -> pin centre)
