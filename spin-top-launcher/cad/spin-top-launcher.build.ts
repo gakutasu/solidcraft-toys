@@ -11,10 +11,10 @@ const zp = 10, zr = 18, zc = 18.5, tc = 2.5; // pinion A / rack band, cover bott
 const hx0 = -14.5, hx1 = 60.3, hy = 28, wall = 2.5;
 
 // ---------------------------------------------------------------- gears (involute generator)
-gear.insert({ module: m, teeth: 36, face_width: 6, profile_shift: -0.3, backlash: bl, name: "GearA" });
+gear.insert({ module: m, teeth: 36, face_width: 5.5, profile_shift: -0.3, backlash: bl, name: "GearA" });
 gear.insert({ module: m, teeth: 12, face_width: 8, profile_shift: 0.3, backlash: bl, name: "PinionA" });
 gear.insert({ module: m, teeth: 12, face_width: 6, profile_shift: 0.3, backlash: bl, name: "Output" });
-expect({ bodies: 3, volume_mm3: 9004.263 + 1453.308 + 1089.981, tol: 1e-4 });
+expect({ bodies: 3, volume_mm3: 9004.263 * 5.5 / 6 + 1453.308 + 1089.981, tol: 1e-4 });
 body.rename({ body: "Body1", name: "GearA" });
 body.rename({ body: "Body2", name: "PinionA" });
 body.rename({ body: "Body3", name: "PinionB" });
@@ -24,35 +24,39 @@ occurrence.move({ occurrence: "Output:1", translate: [0, 0, zg] });
 // Half a pitch so a space of the output pinion faces a tooth of the 36T gear
 occurrence.move({ occurrence: "Output:1", axis: [0, 0, 1], origin: [0, 0, 0], angle: "15 deg" });
 
-// Compound gear A: 36T + spacer hub + 12T, one printed part on a fixed Ø5 post
-solid.cylinder({ diameter: 11, height: zp - zg - 6, base: [xA, 0, zg + 6], operation: "join", targets: ["GearA"], name: "HubA" });
+// Compound gear A: 36T + spacer hub + 12T, one printed part on a fixed Ø8 post.
+// The 36T is 5.5 wide so a gear tilted by its bore play stays clear of the rack above it (1.1 mm);
+// the hub fills under the 12T up to its root circle (Ø12.56), so only the teeth overhang.
+solid.cylinder({ diameter: 12.5, height: zp - zg - 5.5, base: [xA, 0, zg + 5.5], operation: "join", targets: ["GearA"], name: "HubA" });
 component.move_bodies({ bodies: ["PinionA"], component: "GearA" });
 solid.combine({ target: "GearA", tools: ["PinionA"], operation: "join", name: "CompoundA" });
-solid.cylinder({ diameter: 5.5, height: 20, base: [xA, 0, zg - 1], operation: "cut", targets: ["GearA"], name: "BoreA" });
-expect({ bodies: 2, volume_mm3: 9004.263 + 1453.308 + Math.PI * 5.5 * 5.5 * 0.6 - Math.PI * 2.75 * 2.75 * 14.6 + 1089.981, tol: 1e-4 });
+solid.cylinder({ diameter: 8.4, height: 20, base: [xA, 0, zg - 1], operation: "cut", targets: ["GearA"], name: "BoreA" });
+expect({ bodies: 2, volume_mm3: 9004.263 * 5.5 / 6 + 1453.308 + Math.PI * 6.25 * 6.25 * 1.1 - Math.PI * 4.2 * 4.2 * 14.6 + 1089.981, tol: 1e-4 });
+solid.chamfer({ edges: [[xA + 4.2, 0, zg]], distance: 0.8, body: "GearA", name: "BoreALeadIn" }); // clears the post root fillet
 
-// Output: double-D shaft pressed into pinion B and into the socket under the floor
-solid.cylinder({ diameter: 6.1, height: 10, base: [0, 0, zg - 1], operation: "new", body_name: "BoreToolB", name: "BoreToolB" });
-solid.box({ length: 10, width: 4.9, height: 12, center: [0, 0, zg + 3], operation: "intersect", targets: ["BoreToolB"], name: "BoreToolBFlats" });
+// Output: double-D shaft pressed into pinion B and into the socket under the floor (holes at the nominal 6.0 x 4.8)
+solid.cylinder({ diameter: 6, height: 10, base: [0, 0, zg - 1], operation: "new", body_name: "BoreToolB", name: "BoreToolB" });
+solid.box({ length: 10, width: 4.8, height: 12, center: [0, 0, zg + 3], operation: "intersect", targets: ["BoreToolB"], name: "BoreToolBFlats" });
 solid.combine({ target: "PinionB", tools: ["BoreToolB"], operation: "cut", name: "BoreB" });
 solid.cylinder({ diameter: 6, height: zc + tc - 0.5 + 7, base: [0, 0, -7], operation: "new", body_name: "ShaftB", name: "ShaftRound" });
 solid.box({ length: 8, width: 4.8, height: 40, center: [0, 0, 5], operation: "intersect", targets: ["ShaftB"], name: "ShaftFlats" });
 solid.chamfer({ edges: [[3, 0, -7], [3, 0, 20.5]], distance: 0.4, body: "ShaftB", name: "ShaftEnds" });
 
 solid.cylinder({ diameter: 14, height: 14, base: [0, 0, -14.5], operation: "new", body_name: "Socket", name: "SocketBody" });
-solid.cylinder({ diameter: 6.1, height: 7, base: [0, 0, -7.5], operation: "new", body_name: "BoreToolS", name: "BoreToolS" });
-solid.box({ length: 10, width: 4.9, height: 8, center: [0, 0, -4], operation: "intersect", targets: ["BoreToolS"], name: "BoreToolSFlats" });
+// Blind D-bore: the shaft end bottoms out on a 0.5 mm web above the hex, which sets the socket height
+solid.cylinder({ diameter: 6, height: 6.5, base: [0, 0, -7], operation: "new", body_name: "BoreToolS", name: "BoreToolS" });
+solid.box({ length: 10, width: 4.8, height: 8, center: [0, 0, -4], operation: "intersect", targets: ["BoreToolS"], name: "BoreToolSFlats" });
 solid.combine({ target: "Socket", tools: ["BoreToolS"], operation: "cut", name: "SocketBore" });
 sketch.create({ plane: "XY", offset: -14.5, name: "SocketHexSketch" });
-sketch.polygon.circumscribed({ center: ["0 mm", "0 mm"], diameter: "6.3 mm", sides: 6, angle: 0 });
+sketch.polygon.circumscribed({ center: ["0 mm", "0 mm"], diameter: "6.5 mm", sides: 6, angle: 0 });
 sketch.constraint.vertical({ line: "l1" });
-sketch.dimension({ entities: ["c1"], type: "diameter", value: "6.3 mm" }); // without it the solver shrinks the hexagon
-check(sketch.solve({}).dof === 0, "hex 6.3 dof 0");
+sketch.dimension({ entities: ["c1"], type: "diameter", value: "6.5 mm" }); // without it the solver shrinks the hexagon
+check(sketch.solve({}).dof === 0, "hex 6.5 dof 0");
 sketch.finish({});
 solid.extrude({ sketch: "SocketHexSketch", distance: 7, operation: "cut", targets: ["Socket"], name: "SocketHex" });
 {
   const e: number[][] = [];
-  for (let k = 0; k < 6; k++) e.push([3.15 * Math.cos(k * Math.PI / 3), 3.15 * Math.sin(k * Math.PI / 3), -14.5]);
+  for (let k = 0; k < 6; k++) e.push([3.25 * Math.cos(k * Math.PI / 3), 3.25 * Math.sin(k * Math.PI / 3), -14.5]);
   const c = solid.chamfer({ edges: e, distance: 0.6, body: "Socket", name: "SocketLeadIn" });
   check(!c.warning, "socket lead-in picks: " + c.warning);
 }
@@ -116,6 +120,7 @@ solid.extrude({ sketch: "TopPatternSketch", distance: 8, direction: "negative", 
   sketch.circle.center({ center: [48.7, 43.4], radius: 9 });
   sketch.finish({});
   solid.extrude({ sketch: "RackRingSketch", distance: zr - zp, operation: "join", targets: ["Rack"], name: "RackRing" });
+  solid.chamfer({ edges: [[xb, yStart - 2, (zp + zr) / 2], [xr, yStart - 2, (zp + zr) / 2]], distance: 0.5, body: "Rack", name: "RackTailLeadIn" });
   solid.chamfer({ edges: [[xb, 0, zp], [xb, 0, zr]], distance: 0.4, body: "Rack", name: "RackBackChamfer" });
 }
 expect({ bodies: 7 });
@@ -129,13 +134,15 @@ solid.shell({ faces: [[20, 0, zc]], thickness: wall, body: "Housing", name: "Box
 // Rack channel: the rack's back rides the +x wall, its bottom a ledge clear of the 36T gear (tip x 53.4)
 solid.box({ length: 3.3, width: 2 * (hy - wall), height: 9.7 - zf, corner: [54.5, -(hy - wall), zf], operation: "join", targets: ["Housing"], name: "RackLedge" });
 solid.box({ length: 57.8 - 36, width: 2 * hy + 2, height: zc - 9.7 + 1, corner: [36, -hy - 1, 9.7], operation: "cut", targets: ["Housing"], name: "RackSlots" });
-solid.cylinder({ diameter: 10, height: zg - zf, base: [xA, 0, zf], operation: "join", targets: ["Housing"], name: "WasherA" });
+solid.cylinder({ diameter: 12, height: zg - zf, base: [xA, 0, zf], operation: "join", targets: ["Housing"], name: "WasherA" });
 solid.cylinder({ diameter: 12, height: zg - zf, base: [0, 0, zf], operation: "join", targets: ["Housing"], name: "WasherB" });
 solid.cylinder({ diameter: 6.5, height: 10, base: [0, 0, -1], operation: "cut", targets: ["Housing"], name: "BearingB" });
-for (const [n, x, y] of [["PostA", xA, 0], ["PostC", -7, 19], ["PostD", -7, -19]] as const) {
-  solid.cylinder({ diameter: 5, height: zc + tc - zf, base: [x, y, zf], operation: "join", targets: ["Housing"], name: n });
+// PostA carries the whole pull force on the 12T pinion: Ø8 (about 1/4 of the bending stress of Ø5) with a root fillet
+for (const [n, x, y, d] of [["PostA", xA, 0, 8], ["PostC", -7, 19, 5], ["PostD", -7, -19, 5]] as const) {
+  solid.cylinder({ diameter: d, height: zc + tc - zf, base: [x, y, zf], operation: "join", targets: ["Housing"], name: n });
 }
-solid.chamfer({ edges: [[xA + 2.5, 0, zc + tc], [-4.5, 19, zc + tc], [-4.5, -19, zc + tc]], distance: 0.5, body: "Housing", name: "PostTips" });
+solid.chamfer({ edges: [[xA + 4, 0, zc + tc], [-4.5, 19, zc + tc], [-4.5, -19, zc + tc]], distance: 0.5, body: "Housing", name: "PostTips" });
+solid.fillet({ edges: [[xA + 4, 0, zg]], radius: 0.5, body: "Housing", name: "PostARoot" });
 sketch.create({ plane: "XY", name: "GripSketch" });
 sketch.rectangle.rounded({ p0: [-95, -13], p1: [hx0 + 1.5, 13], radius: 10 });
 sketch.finish({});
@@ -151,9 +158,9 @@ sketch.rectangle.rounded({ p0: [hx0, -hy], p1: [hx1, hy], radius: 6 });
 sketch.finish({});
 solid.extrude({ sketch: "CoverSketch", distance: tc, operation: "new", body_name: "Cover", name: "CoverPlate" });
 solid.cylinder({ diameter: 6.5, height: 10, base: [0, 0, zc - 1], operation: "cut", targets: ["Cover"], name: "CoverBearingB" });
-for (const [n, x, y] of [["A", xA, 0], ["C", -7, 19], ["D", -7, -19]] as const) {
-  solid.cylinder({ diameter: 5.25, height: 10, base: [x, y, zc - 1], operation: "cut", targets: ["Cover"], name: `CoverHole${n}` });
-  solid.cylinder({ diameter: 1, height: tc, base: [x, y + 2.5 + 0.375, zc], operation: "join", targets: ["Cover"], name: `CoverRib${n}` });
+for (const [n, x, y, d] of [["A", xA, 0, 8], ["C", -7, 19, 5], ["D", -7, -19, 5]] as const) {
+  solid.cylinder({ diameter: d + 0.25, height: 10, base: [x, y, zc - 1], operation: "cut", targets: ["Cover"], name: `CoverHole${n}` });
+  solid.cylinder({ diameter: 1, height: tc, base: [x, y + d / 2 + 0.375, zc], operation: "join", targets: ["Cover"], name: `CoverRib${n}` });
   solid.pattern.circular({ features: [`CoverRib${n}`], axis: { origin: [x, y, 0], dir: [0, 0, 1] }, count: 3, name: `CoverRib${n}Pattern` });
 }
 solid.chamfer({ edges: [[20, -hy, zc + tc]], distance: 0.6, body: "Cover", name: "CoverEdge" });
